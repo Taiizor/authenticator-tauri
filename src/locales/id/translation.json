@@ -108,7 +108,7 @@
     "formats": {
       "aegis": "Aegis (JSON)",
       "twofas": "2FAS (JSON)",
-      "ente": "Ente Auth (JSON)",
+      "ente": "Ente Auth (.txt)",
       "google": "Google Authenticator (QR)",
       "csv": "CSV",
       "uri": "otpauth:// URI",
@@ -136,6 +136,7 @@
     "confirm_new_password": "Konfirmasi Kata Sandi Baru",
     "password_changed": "Kata sandi berhasil diubah",
     "remember_password": "Ingat kata sandi di perangkat ini",
+    "save_error": "Pengaturan tidak dapat disimpan: {{error}}",
     "version": "Versi",
     "license": "Lisensi",
     "github": "GitHub",

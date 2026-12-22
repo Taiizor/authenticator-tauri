@@ -1,6 +1,7 @@
 use tauri::AppHandle;
+use zeroize::{Zeroize, Zeroizing};
 
-use crate::crypto::vault::encrypt_vault_with_key;
+use crate::crypto::vault::{derive_key, encrypt_vault_with_key};
 use crate::models::account::Account;
 use crate::storage::vault::save_vault_blob;
 
@@ -43,5 +44,64 @@ impl AppState {
             .ok_or_else(|| "Vault is locked".to_string())?;
         let blob = encrypt_vault_with_key(&self.accounts, key, salt)?;
         save_vault_blob(app, &blob)
+    }
+
+    /// Checks the master password by re-deriving the key under the cached salt
+    /// and comparing it with the cached key in constant time.
+    pub fn verify_password(&self, password: String) -> Result<(), String> {
+        let password = Zeroizing::new(password);
+        let (Some(key), Some(salt)) = (&self.vault_key, &self.vault_salt) else {
+            return Err("Vault is locked".to_string());
+        };
+
+        let mut provided = derive_key(&password, salt)?;
+        let diff = provided
+            .iter()
+            .zip(key.iter())
+            .fold(0u8, |acc, (a, b)| acc | (a ^ b));
+        provided.zeroize();
+
+        if diff == 0 {
+            Ok(())
+        } else {
+            Err("Invalid password".to_string())
+        }
+    }
+
+    /// Encrypts the in-memory accounts under a new key+salt.
+    ///
+    /// Fails if the vault is locked: locking empties `accounts`, so encrypting
+    /// them then would replace the user's vault with an empty one.
+    pub fn reencrypt(&self, key: &[u8; 32], salt: &[u8; 16]) -> Result<Vec<u8>, String> {
+        if !self.unlocked {
+            return Err("Vault is locked".to_string());
+        }
+        encrypt_vault_with_key(&self.accounts, key, salt)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn verify_password_accepts_only_the_master_password() {
+        let mut state = AppState::default();
+        assert!(state.verify_password("correct".to_string()).is_err());
+
+        let salt = [3u8; 16];
+        state.vault_key = Some(derive_key("correct", &salt).unwrap());
+        state.vault_salt = Some(salt);
+        assert!(state.verify_password("correct".to_string()).is_ok());
+        assert!(state.verify_password("wrong".to_string()).is_err());
+    }
+
+    #[test]
+    fn reencrypt_refuses_a_locked_vault() {
+        let mut state = AppState::default();
+        assert!(state.reencrypt(&[1; 32], &[2; 16]).is_err());
+
+        state.unlocked = true;
+        assert!(state.reencrypt(&[1; 32], &[2; 16]).is_ok());
     }
 }

@@ -108,7 +108,7 @@
     "formats": {
       "aegis": "Aegis (JSON)",
       "twofas": "2FAS (JSON)",
-      "ente": "Ente Auth (JSON)",
+      "ente": "Ente Auth (.txt)",
       "google": "Google Authenticator (QR)",
       "csv": "CSV",
       "uri": "otpauth:// URI",
@@ -136,6 +136,7 @@
     "confirm_new_password": "Yeni Parola Tekrarı",
     "password_changed": "Parola başarıyla değiştirildi",
     "remember_password": "Parolayı bu cihazda hatırla",
+    "save_error": "Ayarlar kaydedilemedi: {{error}}",
     "version": "Sürüm",
     "license": "Lisans",
     "github": "GitHub",

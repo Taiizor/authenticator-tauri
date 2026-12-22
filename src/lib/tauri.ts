@@ -62,22 +62,21 @@ export const api = {
     invoke<AccountView>("import_from_uri", { uri }),
   importFromQrImage: (path: string) =>
     invoke<AccountView[]>("import_from_qr_image", { path }),
-  importFromFile: (path: string, format: string) =>
-    invoke<AccountView[]>("import_from_file", { path, format }),
+  importFromFile: (path: string, format: string, password?: string) =>
+    invoke<AccountView[]>("import_from_file", { path, format, password }),
   exportBackup: (path: string, password: string) =>
     invoke<boolean>("export_backup", { path, password }),
   importBackup: (path: string, password: string) =>
     invoke<AccountView[]>("import_backup", { path, password }),
   exportPlain: (path: string, password: string) =>
     invoke<boolean>("export_plain", { path, password }),
-  exportToFile: (path: string, format: string) =>
-    invoke<boolean>("export_to_file", { path, format }),
-  exportAccountUri: (id: string) =>
-    invoke<string>("export_account_uri", { id }),
+  exportToFile: (path: string, format: string, password: string) =>
+    invoke<boolean>("export_to_file", { path, format, password }),
+  copyAccountUri: (id: string) => invoke<void>("copy_account_uri", { id }),
   exportAccountQr: (id: string, path: string) =>
     invoke<boolean>("export_account_qr", { id, path }),
-  exportGoogleQr: (dir: string, prefix: string) =>
-    invoke<string[]>("export_google_qr", { dir, prefix }),
+  exportGoogleQr: (dir: string, prefix: string, password: string) =>
+    invoke<string[]>("export_google_qr", { dir, prefix, password }),
 
   // Tray
   updateTrayLabels: (openLabel: string, lockLabel: string, quitLabel: string) =>

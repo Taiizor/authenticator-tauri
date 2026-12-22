@@ -3,7 +3,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use tauri::{AppHandle, State};
 
-use crate::models::account::{Account, AccountView, Algorithm, OtpType};
+use crate::models::account::{Account, AccountView, Algorithm, OtpType, MAX_DIGITS};
 use crate::otp::totp;
 use crate::state::AppState;
 
@@ -36,8 +36,8 @@ pub fn add_account(
     if name.trim().is_empty() {
         return Err("Account name is required".to_string());
     }
-    if digits < 4 || digits > 10 {
-        return Err("Digits must be between 4 and 10".to_string());
+    if !(4..=MAX_DIGITS).contains(&digits) {
+        return Err(format!("Digits must be between 4 and {}", MAX_DIGITS));
     }
     if period == 0 || period > 3600 {
         return Err("Period must be between 1 and 3600".to_string());
@@ -86,6 +86,8 @@ pub fn add_account(
     Ok(view)
 }
 
+/// Updates the given fields; omitted ones stay unchanged. An empty issuer or
+/// category clears it.
 #[tauri::command]
 pub fn update_account(
     app: AppHandle,
@@ -114,13 +116,13 @@ pub fn update_account(
         account.name = name;
     }
     if let Some(issuer) = issuer {
-        account.issuer = Some(issuer);
+        account.issuer = non_empty(issuer);
     }
     if let Some(secret) = secret {
         account.secret = secret;
     }
     if let Some(category) = category {
-        account.category = Some(category);
+        account.category = non_empty(category);
     }
     if let Some(icon) = icon {
         account.icon = Some(icon);
@@ -134,6 +136,10 @@ pub fn update_account(
     s.persist(&app)?;
 
     Ok(view)
+}
+
+fn non_empty(value: String) -> Option<String> {
+    Some(value).filter(|v| !v.trim().is_empty())
 }
 
 #[tauri::command]

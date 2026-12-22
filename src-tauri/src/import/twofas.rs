@@ -27,7 +27,6 @@ struct TwoFasService {
 #[derive(Deserialize)]
 struct TwoFasOtp {
     issuer: Option<String>,
-    #[allow(dead_code)]
     account: Option<String>,
     digits: Option<u32>,
     period: Option<u32>,
@@ -101,10 +100,23 @@ pub fn parse_twofas(data: &[u8]) -> Result<Vec<Account>, String> {
             .and_then(|gid| group_map.get(gid))
             .cloned();
 
+        // 2FAS keeps the service in `name` and the user in `account`.
+        let non_empty = |value: Option<String>| value.filter(|v| !v.is_empty());
+        let mut issuer = non_empty(service.otp.issuer);
+        let name = match non_empty(service.otp.account) {
+            Some(account) => {
+                if issuer.is_none() && service.name != account {
+                    issuer = Some(service.name);
+                }
+                account
+            }
+            None => service.name,
+        };
+
         let account = Account {
             id: uuid::Uuid::new_v4().to_string(),
-            name: service.name,
-            issuer: service.otp.issuer,
+            name,
+            issuer,
             secret: service.secret,
             otp_type,
             digits: service.otp.digits.unwrap_or(6),
@@ -122,4 +134,35 @@ pub fn parse_twofas(data: &[u8]) -> Result<Vec<Account>, String> {
     }
 
     Ok(accounts)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn name_and_issuer(name: &str, otp: &str) -> (String, Option<String>) {
+        let export = format!(
+            r#"{{"services":[{{"name":"{}","secret":"JBSWY3DPEHPK3PXP","otp":{}}}]}}"#,
+            name, otp
+        );
+        let account = parse_twofas(export.as_bytes()).unwrap().remove(0);
+        (account.name, account.issuer)
+    }
+
+    #[test]
+    fn keeps_the_account_name() {
+        let github = Some("GitHub".to_string());
+        assert_eq!(
+            name_and_issuer("GitHub", r#"{"account":"user@example.com","issuer":"GitHub"}"#),
+            ("user@example.com".to_string(), github.clone())
+        );
+        assert_eq!(
+            name_and_issuer("GitHub", r#"{"account":"user@example.com"}"#),
+            ("user@example.com".to_string(), github)
+        );
+        assert_eq!(
+            name_and_issuer("GitHub", r#"{"account":"","issuer":""}"#),
+            ("GitHub".to_string(), None)
+        );
+    }
 }

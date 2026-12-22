@@ -14,7 +14,7 @@ use crate::storage::vault;
 const SALT_LEN: usize = 16;
 
 #[tauri::command]
-pub fn is_vault_setup(app: AppHandle) -> bool {
+pub fn is_vault_setup(app: AppHandle) -> Result<bool, String> {
     vault::vault_exists(&app)
 }
 
@@ -33,7 +33,7 @@ pub async fn setup_vault(
 
     // Persist an empty vault encrypted with the new key.
     let blob = encrypt_vault_with_key(&[], &key, &salt)?;
-    vault::save_vault_blob(&app, &blob)?;
+    vault::create_vault_blob(&app, &blob)?;
 
     let mut s = state.lock().map_err(|_| "State lock failed".to_string())?;
     s.accounts = Vec::new();
@@ -52,15 +52,8 @@ pub async fn unlock_vault(
 ) -> Result<bool, String> {
     let password = Zeroizing::new(password);
 
-    let blob = match vault::read_vault_blob(&app) {
-        Ok(b) => b,
-        Err(_) => return Ok(false),
-    };
-
-    let salt = match extract_salt(&blob) {
-        Ok(s) => s,
-        Err(_) => return Ok(false),
-    };
+    let blob = vault::read_vault_blob(&app)?;
+    let salt = extract_salt(&blob)?;
     let key = derive_key(&password, &salt)?;
 
     let loaded = match decrypt_vault_with_key(&blob, &key) {
@@ -80,11 +73,8 @@ pub async fn unlock_vault(
     s.unlocked = true;
     drop(s);
 
-    // Store password in keychain if remember_password is enabled.
-    if let Ok(settings) = vault::load_settings(&app) {
-        if settings.remember_password {
-            let _ = keychain::store_password(&password);
-        }
+    if vault::load_settings(&app).remember_password {
+        let _ = keychain::store_vault_key(&key);
     }
 
     Ok(true)
@@ -118,15 +108,16 @@ pub async fn try_stored_password(
     app: AppHandle,
     state: State<'_, Mutex<AppState>>,
 ) -> Result<bool, String> {
-    let settings = vault::load_settings(&app).unwrap_or_default();
-    if !settings.remember_password {
+    if !vault::load_settings(&app).remember_password {
+        // Older versions left the master password behind when the option was
+        // turned off. Clean up off-thread: a slow keychain must not delay startup.
+        std::thread::spawn(|| {
+            if let Err(e) = keychain::clear() {
+                eprintln!("{}", e);
+            }
+        });
         return Ok(false);
     }
-
-    let password = match keychain::retrieve_password() {
-        Ok(Some(p)) => Zeroizing::new(p),
-        _ => return Ok(false),
-    };
 
     let blob = match vault::read_vault_blob(&app) {
         Ok(b) => b,
@@ -137,22 +128,30 @@ pub async fn try_stored_password(
         Ok(s) => s,
         Err(_) => return Ok(false),
     };
-    let key = derive_key(&password, &salt)?;
+    let (key, is_legacy) = match keychain::retrieve_vault_key() {
+        Ok(Some(key)) => (key, false),
+        _ => match keychain::retrieve_legacy_password() {
+            Ok(Some(password)) => (Zeroizing::new(derive_key(&password, &salt)?), true),
+            _ => return Ok(false),
+        },
+    };
 
     let loaded = match decrypt_vault_with_key(&blob, &key) {
         Ok(accounts) => accounts,
         Err(_) => {
-            // Stored password is stale — drop key and clear keychain entry.
-            let mut k = key;
-            k.zeroize();
-            let _ = keychain::clear_password();
+            // The stored credential no longer matches the vault.
+            let _ = keychain::clear();
             return Ok(false);
         }
     };
 
+    if is_legacy {
+        let _ = keychain::store_vault_key(&key);
+    }
+
     let mut s = state.lock().map_err(|_| "State lock failed".to_string())?;
     s.accounts = loaded;
-    s.vault_key = Some(key);
+    s.vault_key = Some(*key);
     s.vault_salt = Some(salt);
     s.unlocked = true;
 
@@ -188,7 +187,7 @@ pub async fn change_password(
     rand::rng().fill_bytes(&mut new_salt);
     let new_key = derive_key(&new_password, &new_salt)?;
 
-    let new_blob = encrypt_vault_with_key(&s.accounts, &new_key, &new_salt)?;
+    let new_blob = s.reencrypt(&new_key, &new_salt)?;
     vault::save_vault_blob(&app, &new_blob)?;
 
     if let Some(ref mut k) = s.vault_key {
@@ -202,13 +201,11 @@ pub async fn change_password(
     drop(s);
 
     // Keep the keychain entry in sync with the user's preference.
-    if let Ok(settings) = vault::load_settings(&app) {
-        if settings.remember_password {
-            let _ = keychain::store_password(&new_password);
-        } else {
-            let _ = keychain::clear_password();
-        }
-    }
+    let _ = if vault::load_settings(&app).remember_password {
+        keychain::store_vault_key(&new_key)
+    } else {
+        keychain::clear()
+    };
 
     Ok(true)
 }

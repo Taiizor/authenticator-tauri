@@ -108,7 +108,7 @@
     "formats": {
       "aegis": "Aegis (JSON)",
       "twofas": "2FAS (JSON)",
-      "ente": "Ente Auth (JSON)",
+      "ente": "Ente Auth (.txt)",
       "google": "Google Authenticator (QR)",
       "csv": "CSV",
       "uri": "otpauth:// URI",
@@ -136,6 +136,7 @@
     "confirm_new_password": "Potvrdite novu lozinku",
     "password_changed": "Lozinka je uspješno promijenjena",
     "remember_password": "Zapamti lozinku na ovom uređaju",
+    "save_error": "Postavke nije moguće spremiti: {{error}}",
     "version": "Verzija",
     "license": "Licenca",
     "github": "GitHub",

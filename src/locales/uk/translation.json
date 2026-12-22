@@ -108,7 +108,7 @@
     "formats": {
       "aegis": "Aegis (JSON)",
       "twofas": "2FAS (JSON)",
-      "ente": "Ente Auth (JSON)",
+      "ente": "Ente Auth (.txt)",
       "google": "Google Authenticator (QR)",
       "csv": "CSV",
       "uri": "otpauth:// URI",
@@ -136,6 +136,7 @@
     "confirm_new_password": "Підтвердіть новий пароль",
     "password_changed": "Пароль успішно змінено",
     "remember_password": "Запам'ятати пароль на цьому пристрої",
+    "save_error": "Не вдалося зберегти налаштування: {{error}}",
     "version": "Версія",
     "license": "Ліцензія",
     "github": "GitHub",

@@ -108,7 +108,7 @@
     "formats": {
       "aegis": "Aegis (JSON)",
       "twofas": "2FAS (JSON)",
-      "ente": "Ente Auth (JSON)",
+      "ente": "Ente Auth (.txt)",
       "google": "Google Authenticator (QR)",
       "csv": "CSV",
       "uri": "otpauth:// URI",
@@ -136,6 +136,7 @@
     "confirm_new_password": "Potwierdź nowe hasło",
     "password_changed": "Hasło zostało pomyślnie zmienione",
     "remember_password": "Zapamiętaj hasło na tym urządzeniu",
+    "save_error": "Nie udało się zapisać ustawień: {{error}}",
     "version": "Wersja",
     "license": "Licencja",
     "github": "GitHub",

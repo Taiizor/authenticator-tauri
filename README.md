@@ -20,13 +20,13 @@
 
 ## About
 
-Authenticator is a desktop two-factor authentication (2FA) application that keeps your accounts secure. All secret keys are encrypted at rest with AES-256-GCM and never leave the Rust backend process. Built on Tauri v2, it delivers a native, lightweight experience on Windows, macOS, and Linux.
+Authenticator is a desktop two-factor authentication (2FA) application that keeps your accounts secure. All secret keys are encrypted at rest with AES-256-GCM, and stored secrets are never sent to the web frontend. Built on Tauri v2, it delivers a native, lightweight experience on Windows, macOS, and Linux.
 
 ## Features
 
 - **TOTP & HOTP support** -- Full compliance with RFC 6238 (TOTP) and RFC 4226 (HOTP), supporting SHA-1, SHA-256, and SHA-512 algorithms
 - **AES-256-GCM encrypted vault** -- Master password protected with Argon2id key derivation (64 MB memory, 3 iterations)
-- **Secrets never leave Rust** -- Secret keys are held exclusively in the Rust process; only generated codes are sent to the frontend
+- **Secrets stay in Rust** -- Stored secret keys are held exclusively in the Rust process; only generated codes are sent to the frontend. Secrets leave the app only when you export them
 - **Rich import support** -- Import from Google Authenticator, Aegis, 2FAS, Ente Auth, CSV files, QR code images, and `otpauth://` URIs
 - **Encrypted backup & restore** -- Export and import password-protected backups to keep your vault safe across devices
 - **Dark / Light / System theme** -- Seamlessly follows your OS appearance preference or lets you choose manually
@@ -93,7 +93,14 @@ Start the app in development mode with hot-reload:
 bun run tauri dev
 ```
 
-This launches the Vite dev server for the React frontend and the Tauri Rust backend simultaneously.
+This launches the Vite dev server for the React frontend and the Tauri Rust backend simultaneously. Only one instance can run at a time, so quit an installed copy of the app first.
+
+Run the Rust tests:
+
+```bash
+cd src-tauri
+cargo test
+```
 
 ## Security
 
@@ -104,8 +111,9 @@ Authenticator is designed with a security-first architecture:
 | **Encryption** | AES-256-GCM authenticated encryption |
 | **Key Derivation** | Argon2id with 64 MB memory cost, 3 iterations, 1 lane |
 | **Vault Format** | `[16-byte salt][12-byte nonce][ciphertext + auth tag]` |
-| **Secret Isolation** | Secret keys are decrypted and used only inside the Rust process. The frontend never receives raw secrets -- only time-limited OTP codes. |
-| **Keychain** | Optional OS keychain integration for remembering the vault key (Windows Credential Manager, macOS Keychain, Linux Secret Service via `keyring` crate) |
+| **Secret Isolation** | Stored secret keys are decrypted and used only inside the Rust process. The frontend never receives them back -- only OTP codes. |
+| **Exports** | Unencrypted exports of the whole vault require the master password. "Copy as URI" and "Save as QR" export a single account without asking for it. |
+| **Keychain** | Optional OS keychain integration for remembering the vault key; the master password itself is never stored (Windows Credential Manager, macOS Keychain, Linux Secret Service via `keyring` crate) |
 | **Auto-Lock** | Configurable inactivity timer that clears secrets from memory and locks the vault |
 
 ## Keyboard Shortcuts
@@ -123,9 +131,9 @@ Authenticator is designed with a security-first architecture:
 | Source | Format | Notes |
 |--------|--------|-------|
 | Google Authenticator | Protobuf (migration QR) | Scan the export QR as an image |
-| Aegis | JSON (plain / encrypted) | Aegis vault export |
-| 2FAS | JSON | 2FAS Authenticator backup |
-| Ente Auth | Plain-text export | Ente Auth text export |
+| Aegis | JSON (plain / encrypted) | Aegis vault export; encrypted exports ask for their password |
+| 2FAS | `.2fas` / JSON | 2FAS Authenticator backup without a password |
+| Ente Auth | `.txt` | Plain-text export, one `otpauth://` URI per line |
 | CSV | `.csv` | Columns: `name`, `secret`, `issuer`, `type`, `digits`, `period`, `algorithm` |
 | QR Code Image | `.png` / `.jpg` | Any image containing an `otpauth://` QR code |
 | URI | `otpauth://totp/...` or `otpauth://hotp/...` | Manual URI entry |

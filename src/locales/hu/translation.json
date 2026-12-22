@@ -108,7 +108,7 @@
     "formats": {
       "aegis": "Aegis (JSON)",
       "twofas": "2FAS (JSON)",
-      "ente": "Ente Auth (JSON)",
+      "ente": "Ente Auth (.txt)",
       "google": "Google Authenticator (QR)",
       "csv": "CSV",
       "uri": "otpauth:// URI",
@@ -136,6 +136,7 @@
     "confirm_new_password": "Új jelszó megerősítése",
     "password_changed": "A jelszó sikeresen megváltoztatva",
     "remember_password": "Jelszó megjegyzése ezen az eszközön",
+    "save_error": "A beállítások mentése nem sikerült: {{error}}",
     "version": "Verzió",
     "license": "Licenc",
     "github": "GitHub",

@@ -108,7 +108,7 @@
     "formats": {
       "aegis": "Aegis (JSON)",
       "twofas": "2FAS (JSON)",
-      "ente": "Ente Auth (JSON)",
+      "ente": "Ente Auth (.txt)",
       "google": "Google Authenticator (QR)",
       "csv": "CSV",
       "uri": "otpauth:// URI",
@@ -136,6 +136,7 @@
     "confirm_new_password": "Xác nhận mật khẩu mới",
     "password_changed": "Đã đổi mật khẩu thành công",
     "remember_password": "Ghi nhớ mật khẩu trên thiết bị này",
+    "save_error": "Không thể lưu cài đặt: {{error}}",
     "version": "Phiên bản",
     "license": "Giấy phép",
     "github": "GitHub",

@@ -21,6 +21,8 @@
         "center": true,
         "decorations": true,
         "resizable": true,
+        // Shown from Rust during setup unless "Start minimized" is enabled.
+        "visible": false,
         // Matches the app's dark background (zinc-950) so the WebView2
         // boot frame doesn't flash white before the React UI mounts.
         "backgroundColor": "#09090b"

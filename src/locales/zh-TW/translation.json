@@ -108,7 +108,7 @@
     "formats": {
       "aegis": "Aegis (JSON)",
       "twofas": "2FAS (JSON)",
-      "ente": "Ente Auth (JSON)",
+      "ente": "Ente Auth (.txt)",
       "google": "Google Authenticator (QR)",
       "csv": "CSV",
       "uri": "otpauth:// URI",
@@ -136,6 +136,7 @@
     "confirm_new_password": "確認新密碼",
     "password_changed": "密碼變更成功",
     "remember_password": "在此裝置上記住密碼",
+    "save_error": "無法儲存設定：{{error}}",
     "version": "版本",
     "license": "授權條款",
     "github": "GitHub",

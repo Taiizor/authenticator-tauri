@@ -24,6 +24,9 @@ import { api } from "@/lib/tauri";
 
 type ImportMethod = "uri" | "qr" | "file" | "backup";
 
+/** Error the backend returns for an encrypted file without a password. */
+const PASSWORD_REQUIRED = "PASSWORD_REQUIRED";
+
 interface ImportDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -65,6 +68,8 @@ export default function ImportDialog({
   // File
   const [fileFormat, setFileFormat] = useState("");
   const [filePath, setFilePath] = useState("");
+  const [filePassword, setFilePassword] = useState("");
+  const [fileNeedsPassword, setFileNeedsPassword] = useState(false);
   const [fileLoading, setFileLoading] = useState(false);
 
   // Backup
@@ -80,10 +85,16 @@ export default function ImportDialog({
     setQrLoading(false);
     setFileFormat("");
     setFilePath("");
+    resetFilePassword();
     setFileLoading(false);
     setBackupPath("");
     setBackupPassword("");
     setBackupLoading(false);
+  }
+
+  function resetFilePassword() {
+    setFilePassword("");
+    setFileNeedsPassword(false);
   }
 
   function handleOpenChange(value: boolean) {
@@ -132,21 +143,32 @@ export default function ImportDialog({
   async function handleSelectFile() {
     const selected = await open({
       multiple: false,
-      filters: [{ name: "Import Files", extensions: ["json", "csv", "txt"] }],
+      filters: [{ name: "Import Files", extensions: ["json", "2fas", "csv", "txt"] }],
     });
-    if (selected) setFilePath(selected);
+    if (selected) {
+      setFilePath(selected);
+      resetFilePassword();
+    }
   }
 
   async function handleImportFile() {
     if (!filePath || !fileFormat) return;
     setFileLoading(true);
     try {
-      const result = await api.importFromFile(filePath, fileFormat);
+      const result = await api.importFromFile(
+        filePath,
+        fileFormat,
+        filePassword || undefined
+      );
       toast.success(t("import_export.import_success", { count: result.length }));
       onImported();
       handleOpenChange(false);
     } catch (err) {
-      toast.error(t("import_export.import_error", { error: String(err) }));
+      if (err === PASSWORD_REQUIRED) {
+        setFileNeedsPassword(true);
+      } else {
+        toast.error(t("import_export.import_error", { error: String(err) }));
+      }
     } finally {
       setFileLoading(false);
     }
@@ -262,7 +284,13 @@ export default function ImportDialog({
           <div className="flex flex-col gap-3">
             <div className="flex flex-col gap-2">
               <Label>{t("import_export.select_format")}</Label>
-              <Select value={fileFormat} onValueChange={setFileFormat}>
+              <Select
+                value={fileFormat}
+                onValueChange={(value) => {
+                  setFileFormat(value);
+                  resetFilePassword();
+                }}
+              >
                 <SelectTrigger className="w-full">
                   <SelectValue placeholder={t("import_export.select_format")} />
                 </SelectTrigger>
@@ -287,9 +315,28 @@ export default function ImportDialog({
                 t("import_export.select_file")
               )}
             </Button>
+            {fileNeedsPassword && (
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="import-file-password">
+                  {t("import_export.backup_password")}
+                </Label>
+                <PasswordInput
+                  id="import-file-password"
+                  value={filePassword}
+                  onChange={(e) => setFilePassword(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && handleImportFile()}
+                  autoFocus
+                />
+              </div>
+            )}
             <Button
               onClick={handleImportFile}
-              disabled={!filePath || !fileFormat || fileLoading}
+              disabled={
+                !filePath ||
+                !fileFormat ||
+                fileLoading ||
+                (fileNeedsPassword && !filePassword)
+              }
               className="w-full"
             >
               {t("import_export.import")}

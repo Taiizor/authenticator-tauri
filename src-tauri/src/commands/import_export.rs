@@ -3,10 +3,10 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use tauri::{AppHandle, State};
-use zeroize::{Zeroize, Zeroizing};
+use tauri_plugin_clipboard_manager::ClipboardExt;
+use zeroize::Zeroizing;
 
 use crate::crypto::backup;
-use crate::crypto::vault::derive_key;
 use crate::export;
 use crate::import;
 use crate::models::account::AccountView;
@@ -77,13 +77,19 @@ pub fn import_from_qr_image(
     Ok(views)
 }
 
+/// Imports accounts from a file exported by another app.
+///
+/// `password` is only used for encrypted Aegis exports. Without it they fail
+/// with `import::aegis::PASSWORD_REQUIRED`, so the caller can ask for one.
 #[tauri::command]
-pub fn import_from_file(
+pub async fn import_from_file(
     app: AppHandle,
     state: State<'_, Mutex<AppState>>,
     path: String,
     format: String,
+    password: Option<String>,
 ) -> Result<Vec<AccountView>, String> {
+    let password = password.map(Zeroizing::new);
     let mut s = state.lock().map_err(|_| "State lock failed".to_string())?;
 
     if !s.unlocked {
@@ -93,7 +99,7 @@ pub fn import_from_file(
     let data = fs::read(&path).map_err(|e| format!("Failed to read file '{}': {}", path, e))?;
 
     let mut new_accounts = match format.as_str() {
-        "aegis" => import::parse_aegis(&data)?,
+        "aegis" => import::parse_aegis(&data, password.as_ref().map(|p| p.as_str()))?,
         "twofas" => import::parse_twofas(&data)?,
         "ente" => import::parse_ente(&data)?,
         "google" => import::parse_google_auth(&data)?,
@@ -180,27 +186,7 @@ pub async fn export_plain(
         return Err("Vault is locked".to_string());
     }
 
-    // Verify the supplied password by re-deriving the key under the cached
-    // salt and comparing against the cached key in constant time.
-    let password = Zeroizing::new(password);
-    let salt = s
-        .vault_salt
-        .as_ref()
-        .ok_or_else(|| "Vault is locked".to_string())?;
-    let cached_key = s
-        .vault_key
-        .as_ref()
-        .ok_or_else(|| "Vault is locked".to_string())?;
-    let mut provided_key = derive_key(&password, salt)?;
-    let mut diff: u8 = 0;
-    for (a, b) in provided_key.iter().zip(cached_key.iter()) {
-        diff |= a ^ b;
-    }
-    let valid = diff == 0;
-    provided_key.zeroize();
-    if !valid {
-        return Err("Invalid password".to_string());
-    }
+    s.verify_password(password)?;
 
     let json = serde_json::to_string_pretty(&s.accounts)
         .map_err(|e| format!("Serialization error: {}", e))?;
@@ -213,16 +199,20 @@ pub async fn export_plain(
 
 /// Exports all accounts to a file in the requested format.
 /// Supported formats: "aegis", "twofas", "ente", "csv", "uri_list".
+///
+/// All of them are unencrypted, so the master password is required.
 #[tauri::command]
-pub fn export_to_file(
+pub async fn export_to_file(
     state: State<'_, Mutex<AppState>>,
     path: String,
     format: String,
+    password: String,
 ) -> Result<bool, String> {
     let s = state.lock().map_err(|_| "State lock failed".to_string())?;
     if !s.unlocked {
         return Err("Vault is locked".to_string());
     }
+    s.verify_password(password)?;
 
     let bytes = match format.as_str() {
         "aegis" => export::serialize_aegis(&s.accounts)?,
@@ -239,12 +229,15 @@ pub fn export_to_file(
     Ok(true)
 }
 
-/// Returns the otpauth:// URI for a single account by id.
+/// Copies the otpauth:// URI of a single account to the clipboard.
+///
+/// This happens in Rust so that the secret never reaches the webview.
 #[tauri::command]
-pub fn export_account_uri(
+pub fn copy_account_uri(
+    app: AppHandle,
     state: State<'_, Mutex<AppState>>,
     id: String,
-) -> Result<String, String> {
+) -> Result<(), String> {
     let s = state.lock().map_err(|_| "State lock failed".to_string())?;
     if !s.unlocked {
         return Err("Vault is locked".to_string());
@@ -256,7 +249,10 @@ pub fn export_account_uri(
         .find(|a| a.id == id)
         .ok_or_else(|| "Account not found".to_string())?;
 
-    Ok(account_to_otpauth_uri(account))
+    // `write_secret` asks clipboard managers not to keep the text in their history.
+    app.clipboard()
+        .write_secret(account_to_otpauth_uri(account))
+        .map_err(|e| format!("Failed to copy to the clipboard: {}", e))
 }
 
 /// Renders a single account's otpauth URI as a QR code PNG and writes it to `path`.
@@ -290,16 +286,20 @@ pub fn export_account_qr(
 
 /// Encodes the entire vault as Google Authenticator migration QR(s) and writes
 /// each one as a PNG to the given directory. Returns the absolute paths written.
+///
+/// The QR codes are unencrypted, so the master password is required.
 #[tauri::command]
-pub fn export_google_qr(
+pub async fn export_google_qr(
     state: State<'_, Mutex<AppState>>,
     dir: String,
     prefix: String,
+    password: String,
 ) -> Result<Vec<String>, String> {
     let s = state.lock().map_err(|_| "State lock failed".to_string())?;
     if !s.unlocked {
         return Err("Vault is locked".to_string());
     }
+    s.verify_password(password)?;
     if s.accounts.is_empty() {
         return Err("No accounts to export".to_string());
     }

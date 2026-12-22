@@ -128,9 +128,10 @@ export default function AddEditDialog({
         await api.updateAccount({
           id: account.id,
           name: name.trim(),
-          issuer: issuer.trim() || undefined,
+          // An empty string clears the field; undefined would keep the old value.
+          issuer: issuer.trim(),
           secret: secret.trim() || undefined,
-          category: category.trim() || undefined,
+          category: category.trim(),
           color: color || undefined,
         });
       } else {

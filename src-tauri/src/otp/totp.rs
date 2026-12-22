@@ -14,9 +14,19 @@ fn to_totp_algorithm(algo: &Algorithm) -> TotpAlgorithm {
 
 /// Generates the current TOTP code for an account
 pub fn generate_totp(account: &Account) -> Result<CodeResponse, String> {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    generate_totp_at(account, now)
+}
+
+/// Generates the TOTP code for an account at the given Unix time
+fn generate_totp_at(account: &Account, now: u64) -> Result<CodeResponse, String> {
     if account.otp_type != OtpType::Totp {
         return Err("Account is not TOTP type".to_string());
     }
+    account.check_parameters()?;
 
     let cleaned_secret = account.secret.replace(' ', "").to_uppercase();
     let secret = Secret::try_from_base32(&cleaned_secret)
@@ -35,9 +45,10 @@ pub fn generate_totp(account: &Account) -> Result<CodeResponse, String> {
     builder = builder.with_account_name(account.name.as_str());
 
     let totp = builder.build_noncompliant();
-    let code = totp.generate_current().to_string();
+    let code = totp.generate(now).to_string();
 
-    let remaining = remaining_seconds(account.period);
+    let period = u64::from(account.period);
+    let remaining = (period - now % period) as u32;
 
     Ok(CodeResponse {
         id: account.id.clone(),
@@ -45,19 +56,6 @@ pub fn generate_totp(account: &Account) -> Result<CodeResponse, String> {
         remaining,
         period: account.period,
     })
-}
-
-/// Calculates remaining seconds in current TOTP period
-pub fn remaining_seconds(period: u32) -> u32 {
-    if period == 0 {
-        return 0;
-    }
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
-    let elapsed = now % (period as u64);
-    (period as u64 - elapsed) as u32
 }
 
 /// Validates a Base32-encoded secret key
@@ -146,7 +144,12 @@ fn normalize_otpauth_uri(uri: &str) -> String {
 
 /// Parses an otpauth:// URI into an Account
 pub fn parse_otpauth_uri(uri: &str) -> Result<Account, String> {
-    let normalized = normalize_otpauth_uri(uri);
+    let mut normalized = normalize_otpauth_uri(uri);
+    if normalized.starts_with("otpauth://hotp") {
+        // `totp-rs` rejects the `hotp` host, but every parameter it reads is
+        // the same for both types. The counter is read separately below.
+        normalized = normalized.replacen("otpauth://hotp", "otpauth://totp", 1);
+    }
     let totp = Totp::from_url_unchecked(&normalized)
         .map_err(|e| format!("Invalid otpauth URI: {}", e))?;
 
@@ -186,7 +189,10 @@ pub fn parse_otpauth_uri(uri: &str) -> Result<Account, String> {
     Ok(Account {
         id: uuid::Uuid::new_v4().to_string(),
         name: totp.account_name().to_string(),
-        issuer: totp.issuer().map(|s| s.to_string()),
+        issuer: totp
+            .issuer()
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_string()),
         secret: secret_encoded,
         otp_type,
         digits: totp.digits() as u32,
@@ -212,9 +218,8 @@ mod tests {
         assert!(!validate_secret("invalid!base32?"));
     }
 
-    #[test]
-    fn test_generate_totp() {
-        let account = Account {
+    fn test_account() -> Account {
+        Account {
             id: "test-id".to_string(),
             name: "user@example.com".to_string(),
             issuer: Some("Example".to_string()),
@@ -229,7 +234,80 @@ mod tests {
             color: None,
             sort_order: 0,
             created_at: 0,
+        }
+    }
+
+    /// RFC 6238, Appendix B. Each algorithm uses a seed of its own hash length.
+    #[test]
+    fn matches_rfc_6238_vectors() {
+        let vectors = [
+            (59, "94287082", "46119246", "90693936"),
+            (1111111109, "07081804", "68084774", "25091201"),
+            (1111111111, "14050471", "67062674", "99943326"),
+            (1234567890, "89005924", "91819424", "93441116"),
+            (2000000000, "69279037", "90698825", "38618901"),
+            (20000000000, "65353130", "77737706", "47863826"),
+        ];
+        let seed = |len: usize| -> String {
+            let bytes: Vec<u8> = b"1234567890".iter().copied().cycle().take(len).collect();
+            base32::encode(base32::Alphabet::Rfc4648 { padding: false }, &bytes)
         };
+
+        for (time, sha1, sha256, sha512) in vectors {
+            for (algorithm, len, expected) in [
+                (Algorithm::SHA1, 20, sha1),
+                (Algorithm::SHA256, 32, sha256),
+                (Algorithm::SHA512, 64, sha512),
+            ] {
+                let account = Account {
+                    secret: seed(len),
+                    digits: 8,
+                    algorithm,
+                    ..test_account()
+                };
+                let response = generate_totp_at(&account, time).unwrap();
+                assert_eq!(response.code, expected, "time {}, {} bytes", time, len);
+            }
+        }
+    }
+
+    #[test]
+    fn reports_remaining_seconds() {
+        let remaining = |now| generate_totp_at(&test_account(), now).unwrap().remaining;
+        assert_eq!(remaining(60), 30);
+        assert_eq!(remaining(89), 1);
+    }
+
+    #[test]
+    fn unusable_parameters_are_errors_not_panics() {
+        for (digits, period) in [(0, 30), (10, 30), (300, 30), (6, 0)] {
+            let account = Account {
+                digits,
+                period,
+                ..test_account()
+            };
+            assert!(generate_totp(&account).is_err());
+        }
+    }
+
+    #[test]
+    fn hotp_uri_round_trips() {
+        let account = Account {
+            otp_type: OtpType::Hotp,
+            counter: Some(42),
+            ..test_account()
+        };
+        let parsed = parse_otpauth_uri(&account_to_otpauth_uri(&account)).unwrap();
+        assert_eq!(parsed.otp_type, OtpType::Hotp);
+        assert_eq!(parsed.counter, Some(42));
+        assert_eq!(parsed.name, account.name);
+        assert_eq!(parsed.issuer, account.issuer);
+        assert_eq!(parsed.secret, account.secret);
+    }
+
+    #[test]
+    fn test_generate_totp() {
+        let account = test_account();
 
         let res = generate_totp(&account);
         assert!(res.is_ok());

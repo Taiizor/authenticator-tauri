@@ -1,5 +1,9 @@
 use serde::{Deserialize, Serialize};
 
+/// Longest code that can be generated: ten digits no longer fit the 31-bit
+/// value an OTP is made of.
+pub const MAX_DIGITS: u32 = 9;
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum OtpType {
@@ -56,6 +60,20 @@ pub struct CodeResponse {
 }
 
 impl Account {
+    /// Rejects parameters that would make code generation panic.
+    ///
+    /// Imported files can contain anything, and a panic while the app state is
+    /// locked would make every later command fail.
+    pub fn check_parameters(&self) -> Result<(), String> {
+        if !(1..=MAX_DIGITS).contains(&self.digits) {
+            return Err(format!("Unsupported number of digits: {}", self.digits));
+        }
+        if self.otp_type == OtpType::Totp && self.period == 0 {
+            return Err("Period must not be zero".to_string());
+        }
+        Ok(())
+    }
+
     pub fn to_view(&self) -> AccountView {
         AccountView {
             id: self.id.clone(),

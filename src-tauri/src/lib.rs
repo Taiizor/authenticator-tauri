@@ -46,12 +46,26 @@ fn update_tray_labels(
     Ok(())
 }
 
+/// Brings the main window to the front, whether it is hidden or minimized.
+fn show_main_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     if let Err(e) = crypto::keychain::init() {
         eprintln!("Warning: failed to initialize keychain: {}", e);
     }
     tauri::Builder::default()
+        // Must be the first plugin. Each instance keeps its own copy of the
+        // vault in memory, so two of them would overwrite each other's changes.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            show_main_window(app);
+        }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
@@ -87,7 +101,7 @@ pub fn run() {
             commands::import_export::import_backup,
             commands::import_export::export_plain,
             commands::import_export::export_to_file,
-            commands::import_export::export_account_uri,
+            commands::import_export::copy_account_uri,
             commands::import_export::export_account_qr,
             commands::import_export::export_google_qr,
             update_tray_labels,
@@ -120,12 +134,7 @@ pub fn run() {
                 .show_menu_on_left_click(false)
                 .on_menu_event(move |app, event| {
                     match event.id().as_ref() {
-                        "open" => {
-                            if let Some(window) = app.get_webview_window("main") {
-                                let _ = window.show();
-                                let _ = window.set_focus();
-                            }
-                        }
+                        "open" => show_main_window(app),
                         "lock" => {
                             let state = app.state::<Mutex<state::AppState>>();
                             if let Ok(mut s) = state.lock() {
@@ -157,26 +166,24 @@ pub fn run() {
                 })
                 .on_tray_icon_event(|tray, event| {
                     if let tauri::tray::TrayIconEvent::DoubleClick { .. } = event {
-                        let app = tray.app_handle();
-                        if let Some(window) = app.get_webview_window("main") {
-                            let _ = window.show();
-                            let _ = window.set_focus();
-                        }
+                        show_main_window(tray.app_handle());
                     }
                 })
                 .build(app)?;
+
+            // The window is created hidden so that it never flashes on screen
+            // when the app is set to start in the tray.
+            if !storage::vault::load_settings(app.handle()).start_minimized {
+                show_main_window(app.handle());
+            }
 
             Ok(())
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                let app = window.app_handle();
-                let settings = storage::vault::load_settings(app);
-                if let Ok(settings) = settings {
-                    if settings.minimize_to_tray {
-                        api.prevent_close();
-                        let _ = window.hide();
-                    }
+                if storage::vault::load_settings(window.app_handle()).minimize_to_tray {
+                    api.prevent_close();
+                    let _ = window.hide();
                 }
             }
         })

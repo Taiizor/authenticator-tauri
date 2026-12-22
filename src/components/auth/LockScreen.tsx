@@ -13,15 +13,21 @@ import { Switch } from "@/components/ui/switch";
 import { api } from "@/lib/tauri";
 
 interface LockScreenProps {
-  onUnlock: () => void;
+  rememberDefault: boolean;
+  onUnlock: (rememberDevice: boolean) => void;
 }
 
-export default function LockScreen({ onUnlock }: LockScreenProps) {
+export default function LockScreen({
+  rememberDefault,
+  onUnlock,
+}: LockScreenProps) {
   const { t } = useTranslation();
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [rememberDevice, setRememberDevice] = useState(false);
+  // Follows the saved setting until the user touches the switch.
+  const [rememberChoice, setRememberChoice] = useState<boolean | null>(null);
+  const rememberDevice = rememberChoice ?? rememberDefault;
 
   async function handleUnlock(e?: React.FormEvent) {
     e?.preventDefault();
@@ -34,15 +40,13 @@ export default function LockScreen({ onUnlock }: LockScreenProps) {
     try {
       const success = await api.unlockVault(password);
       if (success) {
-        onUnlock();
+        onUnlock(rememberDevice);
       } else {
         setError(t("lock_screen.wrong_password"));
         setPassword("");
       }
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : t("lock_screen.wrong_password")
-      );
+      setError(err instanceof Error ? err.message : String(err));
       setPassword("");
     } finally {
       setLoading(false);
@@ -89,7 +93,7 @@ export default function LockScreen({ onUnlock }: LockScreenProps) {
               <Switch
                 id="remember-device"
                 checked={rememberDevice}
-                onCheckedChange={setRememberDevice}
+                onCheckedChange={setRememberChoice}
               />
               <Label htmlFor="remember-device" className="cursor-pointer">
                 {t("lock_screen.remember_device")}

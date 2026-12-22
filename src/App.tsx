@@ -115,8 +115,9 @@ function App() {
           setScreen("setup");
         }
       } catch (err) {
+        // Never offer to create a vault unless we know that there is none.
         console.error("Init failed:", err);
-        setScreen("setup");
+        setScreen("locked");
       }
     }
     init();
@@ -181,8 +182,7 @@ function App() {
   const handleCopyUri = useCallback(
     async (account: AccountView) => {
       try {
-        const uri = await api.exportAccountUri(account.id);
-        await navigator.clipboard.writeText(uri);
+        await api.copyAccountUri(account.id);
         toast.success(t("import_export.uri_copied"));
       } catch (err) {
         toast.error(
@@ -250,10 +250,24 @@ function App() {
       try {
         await updateSettings(newSettings);
       } catch (err) {
-        console.error("Settings save failed:", err);
+        toast.error(
+          t("settings_dialog.save_error", {
+            error: err instanceof Error ? err.message : String(err),
+          })
+        );
       }
     },
-    [updateSettings]
+    [updateSettings, t]
+  );
+
+  const handleUnlock = useCallback(
+    (rememberDevice: boolean) => {
+      setScreen("unlocked");
+      if (rememberDevice !== settings.remember_password) {
+        handleSettingsChange({ ...settings, remember_password: rememberDevice });
+      }
+    },
+    [settings, handleSettingsChange]
   );
 
   // Render based on screen state
@@ -279,7 +293,10 @@ function App() {
   if (screen === "locked") {
     return (
       <>
-        <LockScreen onUnlock={() => setScreen("unlocked")} />
+        <LockScreen
+          rememberDefault={settings.remember_password}
+          onUnlock={handleUnlock}
+        />
         <Toaster />
       </>
     );

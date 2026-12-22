@@ -59,7 +59,7 @@ const METHODS = [
 const FILE_FORMATS = [
   { value: "aegis", labelKey: "import_export.formats.aegis", ext: ["json"] },
   { value: "twofas", labelKey: "import_export.formats.twofas", ext: ["json"] },
-  { value: "ente", labelKey: "import_export.formats.ente", ext: ["json"] },
+  { value: "ente", labelKey: "import_export.formats.ente", ext: ["txt"] },
   { value: "csv", labelKey: "import_export.formats.csv", ext: ["csv"] },
   { value: "uri_list", labelKey: "import_export.formats.uri_list", ext: ["txt"] },
 ] as const;
@@ -76,8 +76,10 @@ export default function ExportDialog({
   const [backupPassword, setBackupPassword] = useState("");
   const [backupLoading, setBackupLoading] = useState(false);
 
+  // Master password, required by every unencrypted export of the whole vault
+  const [masterPassword, setMasterPassword] = useState("");
+
   // Plain
-  const [plainPassword, setPlainPassword] = useState("");
   const [plainLoading, setPlainLoading] = useState(false);
 
   // File
@@ -92,7 +94,7 @@ export default function ExportDialog({
     setMethod(null);
     setBackupPassword("");
     setBackupLoading(false);
-    setPlainPassword("");
+    setMasterPassword("");
     setPlainLoading(false);
     setFileFormat("");
     setFileLoading(false);
@@ -135,7 +137,7 @@ export default function ExportDialog({
   }
 
   async function handleExportPlain() {
-    if (!plainPassword) return;
+    if (!masterPassword) return;
     setPlainLoading(true);
     try {
       const path = await save({
@@ -145,7 +147,7 @@ export default function ExportDialog({
         setPlainLoading(false);
         return;
       }
-      await api.exportPlain(path, plainPassword);
+      await api.exportPlain(path, masterPassword);
       toast.success(t("import_export.export_success"));
       handleOpenChange(false);
     } catch (err) {
@@ -156,7 +158,7 @@ export default function ExportDialog({
   }
 
   async function handleExportFile() {
-    if (!fileFormat) return;
+    if (!fileFormat || !masterPassword) return;
     const fmt = FILE_FORMATS.find((f) => f.value === fileFormat);
     if (!fmt) return;
     setFileLoading(true);
@@ -168,7 +170,7 @@ export default function ExportDialog({
         setFileLoading(false);
         return;
       }
-      await api.exportToFile(path, fileFormat);
+      await api.exportToFile(path, fileFormat, masterPassword);
       toast.success(t("import_export.export_success"));
       handleOpenChange(false);
     } catch (err) {
@@ -179,6 +181,7 @@ export default function ExportDialog({
   }
 
   async function handleExportGoogleQr() {
+    if (!masterPassword) return;
     const prefix = googlePrefix.trim() || "authenticator_export";
     setGoogleLoading(true);
     try {
@@ -187,7 +190,7 @@ export default function ExportDialog({
         setGoogleLoading(false);
         return;
       }
-      const written = await api.exportGoogleQr(dir, prefix);
+      const written = await api.exportGoogleQr(dir, prefix, masterPassword);
       toast.success(
         t("import_export.google_qr_saved", { count: written.length })
       );
@@ -197,6 +200,27 @@ export default function ExportDialog({
     } finally {
       setGoogleLoading(false);
     }
+  }
+
+  function renderMasterPassword(onSubmit: () => void) {
+    return (
+      <>
+        <p className="text-xs text-destructive">
+          {t("import_export.export_plain_warning")}
+        </p>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="export-master-password">
+            {t("lock_screen.password_label")}
+          </Label>
+          <PasswordInput
+            id="export-master-password"
+            value={masterPassword}
+            onChange={(e) => setMasterPassword(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && onSubmit()}
+          />
+        </div>
+      </>
+    );
   }
 
   return (
@@ -266,25 +290,11 @@ export default function ExportDialog({
         {/* Plain JSON form */}
         {method === "plain" && (
           <div className="flex flex-col gap-3">
-            <p className="text-xs text-destructive">
-              {t("import_export.export_plain_warning")}
-            </p>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="export-plain-password">
-                {t("import_export.backup_password")}
-              </Label>
-              <PasswordInput
-                id="export-plain-password"
-                value={plainPassword}
-                onChange={(e) => setPlainPassword(e.target.value)}
-                placeholder={t("import_export.backup_password")}
-                onKeyDown={(e) => e.key === "Enter" && handleExportPlain()}
-              />
-            </div>
+            {renderMasterPassword(handleExportPlain)}
             <Button
               variant="outline"
               onClick={handleExportPlain}
-              disabled={!plainPassword || plainLoading}
+              disabled={!masterPassword || plainLoading}
               className="w-full"
             >
               {t("import_export.export")}
@@ -310,9 +320,10 @@ export default function ExportDialog({
                 </SelectContent>
               </Select>
             </div>
+            {renderMasterPassword(handleExportFile)}
             <Button
               onClick={handleExportFile}
-              disabled={!fileFormat || fileLoading}
+              disabled={!fileFormat || !masterPassword || fileLoading}
               className="w-full"
             >
               {t("import_export.export")}
@@ -334,9 +345,10 @@ export default function ExportDialog({
                 placeholder="authenticator_export"
               />
             </div>
+            {renderMasterPassword(handleExportGoogleQr)}
             <Button
               onClick={handleExportGoogleQr}
-              disabled={googleLoading}
+              disabled={!masterPassword || googleLoading}
               className="w-full"
             >
               {t("import_export.select_folder")}

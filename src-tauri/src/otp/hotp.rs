@@ -10,6 +10,8 @@ pub fn generate_hotp(account: &Account) -> Result<CodeResponse, String> {
         return Err("Account is not HOTP type".to_string());
     }
 
+    account.check_parameters()?;
+
     let counter = account.counter.unwrap_or(0);
     let secret_bytes = base32::decode(
         base32::Alphabet::Rfc4648 { padding: false },
@@ -71,6 +73,24 @@ fn hmac_sha(key: &[u8], data: &[u8], algo: &Algorithm) -> Result<Vec<u8>, String
                 .map_err(|e| format!("HMAC-SHA512 key error: {}", e))?;
             mac.update(data);
             Ok(mac.finalize().into_bytes().to_vec())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// RFC 4226, Appendix D.
+    #[test]
+    fn matches_rfc_4226_vectors() {
+        let expected = [
+            "755224", "287082", "359152", "969429", "338314", "254676", "287922", "162583",
+            "399871", "520489",
+        ];
+        for (counter, code) in expected.iter().enumerate() {
+            let actual = compute_hotp(b"12345678901234567890", counter as u64, &Algorithm::SHA1, 6);
+            assert_eq!(actual.as_deref(), Ok(*code), "counter {}", counter);
         }
     }
 }
