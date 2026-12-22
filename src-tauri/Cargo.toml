@@ -39,7 +39,7 @@ keyring = "4"
 keyring-core = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 rqrr = "0.11"
-qrcode = { version = "0.14", default-features = false }
+qrcode = { version = "0.15", default-features = false }
 prost = "0.14"
 hmac = "0.13"
 sha1 = "0.11"
