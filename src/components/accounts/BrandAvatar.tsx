@@ -330,6 +330,21 @@ const BRAND_MAP: Record<string, BrandEntry> = {
   patreon: { Icon: SiPatreon, bg: "#FF424D", textColor: "text-white fill-current" },
   mailchimp: { Icon: SiMailchimp, bg: "#FFE01B", textColor: "text-black fill-current" },
   zoho: { Icon: SiZoho, bg: "#E42527", textColor: "text-white fill-current" },
+  magicgate: {
+    bg: "#06B6D4",
+    svg: (
+      <svg viewBox="0 0 111.59 112.09" className="size-5 fill-white">
+        <path
+          fillRule="evenodd"
+          d="M1.9,58.6h13.25c.91,0,1.7.65,1.87,1.55.88,4.68,4.38,18.83,15.35,26.62,13.28,9.43,40.58,13.75,55.91-11.58h-39.33c-1.05,0-1.9-.85-1.9-1.9v-12.8c0-1.05.85-1.9,1.9-1.9h62.32s4.44,18.28-19.46,40.38c-23.9,22.1-55.68,9.57-55.68,9.57C36.12,108.55,2.83,99.53,0,60.64c-.08-1.1.79-2.05,1.89-2.05Z"
+        />
+        <path
+          fillRule="evenodd"
+          d="M1.9,51.52h13.65c.91,0,1.69-.64,1.86-1.53,1.15-5.75,6.72-25.99,29.02-30.78v30.41c0,1.05.85,1.9,1.9,1.9h14.45c1.05,0,1.9-.85,1.9-1.9v-30.41s23.79,3.77,29.2,30.8c.18.88.96,1.51,1.86,1.51h13.75c1.14,0,2.02-1,1.89-2.13-1.04-8.6-7.43-40.71-45.55-48.69-.35-.07-.7-.13-1.05-.17-1.64-.19-6.65-.69-12.5-.49-2.86.1-5.7.5-8.47,1.21C31.81,4.33,4.99,13.06.02,49.36c-.16,1.14.73,2.16,1.88,2.16Z"
+        />
+      </svg>
+    ),
+  },
 };
 
 function findBrand(text: string): BrandEntry | null {
